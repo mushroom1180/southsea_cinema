@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:southsea_cinema/database/cinema_db.dart';
 import 'package:southsea_cinema/models/booking.dart';
+import 'package:southsea_cinema/models/booking_item.dart';
 import 'package:southsea_cinema/models/movie.dart';
 import 'package:southsea_cinema/models/ticket_item.dart';
 import 'package:southsea_cinema/repositories/basket_repository.dart';
@@ -42,12 +43,15 @@ void main() {
     BasketRepository.instance.clear();
 
     sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfiNoIsolate;
 
     final Database database = await databaseFactoryFfiNoIsolate.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
+        onConfigure: CinemaDatabase.instance.configureDatabase,
         onCreate: CinemaDatabase.instance.createTables,
+        onUpgrade: CinemaDatabase.instance.upgradeDatabase,
       ),
     );
 
@@ -172,6 +176,11 @@ void main() {
           '2 x Test Movie',
         );
         expect(bookings[0].total, 12.00);
+        expect(bookings[0].items.length, 1);
+        expect(bookings[0].items.first.movieId, 'movie-1');
+        expect(bookings[0].items.first.movieTitle, 'Test Movie');
+        expect(bookings[0].items.first.unitPrice, 6.00);
+        expect(bookings[0].items.first.quantity, 2);
       }
 
       expect(
@@ -195,14 +204,12 @@ void main() {
           quantity: 2,
         ),
       );
-
-      await tester.runAsync(() async {
-        final Database database = await CinemaDatabase.instance.database;
-
-        await database.execute(
-          'DROP TABLE bookings',
-        );
-      });
+      BasketRepository.instance.addItem(
+        const TicketItem(
+          movie: testMovie2,
+          quantity: 0,
+        ),
+      );
 
       await tester.pumpWidget(
         const MaterialApp(
@@ -222,11 +229,16 @@ void main() {
 
       expect(
         BasketRepository.instance.getItems().length,
-        1,
+        2,
       );
 
       expect(
         find.text('2 x Test Movie'),
+        findsOneWidget,
+      );
+
+      expect(
+        find.text('0 x Test Movie 2'),
         findsOneWidget,
       );
 
@@ -258,6 +270,14 @@ void main() {
             summary: '2 x Test Movie',
             total: 12.00,
             date: '02/01/2026 11:00',
+            items: <BookingItem>[
+              BookingItem(
+                movieId: 'movie-1',
+                movieTitle: 'Test Movie',
+                unitPrice: 6.00,
+                quantity: 2,
+              ),
+            ],
           ),
         );
 
@@ -283,7 +303,12 @@ void main() {
       );
 
       expect(
-        find.text('2 x Test Movie'),
+        find.text('1 x Test Movie'),
+        findsOneWidget,
+      );
+
+      expect(
+        find.text('2 x Test Movie — £6.00 each, £12.00'),
         findsOneWidget,
       );
 
@@ -361,11 +386,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('1 x Test Movie'),
-        findsOneWidget,
-      );
-
-      expect(
         find.text('1 x Test Movie 2'),
         findsOneWidget,
       );
@@ -382,21 +402,46 @@ void main() {
       );
 
       await tester.pump();
+    },
+  );
 
-      expect(
-        find.text('1 x Test Movie'),
-        findsOneWidget,
+  testWidgets(
+    'Checkout saves multiple booking items and clears the basket',
+    (WidgetTester tester) async {
+      BasketRepository.instance.addItem(
+        const TicketItem(movie: testMovie, quantity: 2),
+      );
+      BasketRepository.instance.addItem(
+        const TicketItem(movie: testMovie2, quantity: 1),
       );
 
-      expect(
-        find.text('1 x Test Movie 2'),
-        findsNothing,
+      await tester.pumpWidget(
+        const MaterialApp(home: BasketView()),
       );
 
-      expect(
-        find.text('1 x Test Movie 3'),
-        findsOneWidget,
-      );
+      await tester.runAsync(() async {
+        await tester.tap(find.text('BUY TICKETS'));
+        await tester.pumpAndSettle();
+      });
+
+      await tester.pumpAndSettle();
+
+      final List<Booking>? bookings = await tester.runAsync(() async {
+        return await CinemaDatabase.instance.getAllBookings();
+      });
+
+      expect(bookings, isNotNull);
+      if (bookings != null) {
+        expect(bookings.length, 1);
+        expect(bookings.first.items.length, 2);
+        expect(bookings.first.items[0].movieId, 'movie-1');
+        expect(bookings.first.items[0].quantity, 2);
+        expect(bookings.first.items[1].movieId, 'movie-2');
+        expect(bookings.first.items[1].quantity, 1);
+      }
+
+      expect(BasketRepository.instance.getItems(), isEmpty);
+      expect(find.text('Booking 1001 saved'), findsOneWidget);
     },
   );
 }

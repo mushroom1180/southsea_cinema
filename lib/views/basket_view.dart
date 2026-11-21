@@ -6,6 +6,7 @@ import 'package:southsea_cinema/repositories/basket_repository.dart';
 import 'package:southsea_cinema/widgets/primary_button.dart';
 import 'package:southsea_cinema/database/cinema_db.dart';
 import 'package:southsea_cinema/models/booking.dart';
+import 'package:southsea_cinema/models/booking_item.dart';
 
 class BasketView extends StatefulWidget {
   const BasketView({super.key});
@@ -71,32 +72,33 @@ class _BasketViewState extends State<BasketView> {
                   'Booking #${booking.bookingNumber}',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: cinemaBackground,
                   ),
                 ),
                 Text(
                   '£${booking.total.toStringAsFixed(2)}',
-                  style: const TextStyle(
-                    color: cinemaBackground,
-                  ),
                 ),
               ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              booking.summary,
-              style: const TextStyle(
-                color: cinemaBackground,
-              ),
             ),
             const SizedBox(height: 4),
             Text(
               booking.date,
               style: const TextStyle(
                 fontSize: 12,
-                color: Colors.black54,
               ),
             ),
+            const SizedBox(height: 4),
+            if (booking.items.isEmpty)
+              Text(
+                booking.summary,
+                style: const TextStyle(),
+              )
+            else
+              for (final BookingItem item in booking.items)
+                Text(
+                  '${item.quantity} x ${item.movieTitle} — '
+                  '£${item.unitPrice.toStringAsFixed(2)} each, '
+                  '£${item.lineTotal.toStringAsFixed(2)}',
+                ),
           ],
         ),
       ),
@@ -188,12 +190,25 @@ class _BasketViewState extends State<BasketView> {
       final CinemaDatabase database = CinemaDatabase.instance;
 
       final int bookingNumber = await database.getNextBookingNumber();
+      final List<BookingItem> bookingItems = [];
+
+      for (final TicketItem item in items) {
+        bookingItems.add(
+          BookingItem(
+            movieId: item.movie.id,
+            movieTitle: item.movie.title,
+            unitPrice: item.movie.price,
+            quantity: item.quantity,
+          ),
+        );
+      }
 
       final Booking booking = Booking(
         bookingNumber: bookingNumber,
         summary: summary,
         total: total,
         date: date,
+        items: bookingItems,
       );
 
       await database.insertBooking(booking);

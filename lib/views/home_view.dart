@@ -79,10 +79,7 @@ class _HomeViewState extends State<HomeView> {
         title: const Text(appTitle),
       ),
       drawer: const NavDrawer(),
-      body: Container(
-        color: cinemaBackground,
-        child: body,
-      ),
+      body: body,
     );
   }
 }
